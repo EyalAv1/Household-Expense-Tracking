@@ -17,8 +17,8 @@ const en = {
   taglineMore: 'See what is free to spend this month, what is still to come, and how much you are saving.',
   signIn: 'Sign in', signUp: 'Create account', email: 'Email', password: 'Password', passwordHint: 'At least 8 characters',
   haveAccount: 'I already have an account', needAccount: 'I need an account', forgot: 'I forgot my password',
-  resetSent: 'Check your email for a link to choose a new password.', confirmSent: 'Check your email for a link to confirm your address, then sign in here.',
-  newPassword: 'New password', savePassword: 'Save password', enterEmailFirst: 'Enter your email first.',
+  resetSent: 'Check your email for a link to choose a new password.',
+  enterEmailFirst: 'Enter your email first.',
   // Set up
   welcome: 'Set up your household', yourName: 'Your name', householdName: 'Household name', householdPlaceholder: 'The Levi family',
   startNew: 'Start a household', joinExisting: 'Join with a code', inviteCode: 'Invite code', join: 'Join household', create: 'Create household',
@@ -70,8 +70,8 @@ const en = {
   budgets: 'Categories and budgets', budget: 'Monthly budget', noBudget: 'No budget', newCategory: 'New category', icon: 'Icon', hide: 'Hide', unhide: 'Show again', hidden: 'Hidden', preferences: 'Preferences', language: 'Language', currency: 'Currency', currencyHint: 'Changes the symbol only. Amounts are not converted.',
   // Errors
   errOffline: 'Could not reach the server. Check your connection and try again.', errConflict: 'This was changed on another device while you had it open. You are now seeing the latest version, so make your change again.',
-  errGeneric: 'That did not work. Try again.', errLogin: 'Wrong email or password.', errExists: 'There is already an account with this email. Sign in instead.', errWeak: 'Choose a password of at least 8 characters.', errNotConfirmed: 'Confirm your email first, using the link we sent you.', errRate: 'Too many attempts. Wait a few minutes and try again.', errEmailSend: 'The confirmation email could not be sent.', errEmailInvalid: 'Check the email address.',
-  bad_code: 'This code is wrong, already used or expired. Ask your partner for a new one.', household_not_empty: 'You already have a household with records in it, so you cannot join another one.', already_in_household: 'You are already in this household.',
+  errGeneric: 'That did not work. Try again.', errQuota: 'The free daily limit is used up. It resets within a day.', errLogin: 'Wrong email or password.', errExists: 'There is already an account with this email. Sign in instead.', errWeak: 'Choose a password of at least 8 characters.', errRate: 'Too many attempts. Wait a few minutes and try again.', errEmailInvalid: 'Check the email address.',
+  bad_code: 'This code is wrong, already used or expired. Ask your partner for a new one.',
   reload: 'Try again', live: 'Live', reconnecting: 'Reconnecting…',
   cat: { housing: 'Housing', bills: 'Household bills', groceries: 'Groceries', eating_out: 'Eating out', transport: 'Car and transport', health: 'Health', kids: 'Children', insurance: 'Insurance', communication: 'Phone and internet', subscriptions: 'Subscriptions', clothing: 'Clothing', fun: 'Going out', travel: 'Holidays', gifts: 'Gifts and events', personal: 'Personal care', other_expense: 'Other', salary: 'Salary', bonus: 'Bonus', benefits: 'Benefits', other_income: 'Other income' } as Record<string, string>,
 }
@@ -90,8 +90,8 @@ const he: Strings = {
   taglineMore: 'כמה פנוי להוציא החודש, מה עוד צפוי לרדת, וכמה אתם חוסכים.',
   signIn: 'כניסה', signUp: 'יצירת חשבון', email: 'אימייל', password: 'סיסמה', passwordHint: 'לפחות 8 תווים',
   haveAccount: 'כבר יש לי חשבון', needAccount: 'אין לי עדיין חשבון', forgot: 'שכחתי את הסיסמה',
-  resetSent: 'שלחנו לך אימייל עם קישור לבחירת סיסמה חדשה.', confirmSent: 'שלחנו לך אימייל עם קישור לאישור הכתובת. אחרי האישור אפשר להיכנס כאן.',
-  newPassword: 'סיסמה חדשה', savePassword: 'שמירת הסיסמה', enterEmailFirst: 'קודם צריך למלא אימייל.',
+  resetSent: 'שלחנו לך אימייל עם קישור לבחירת סיסמה חדשה.',
+  enterEmailFirst: 'קודם צריך למלא אימייל.',
   welcome: 'מקימים את משק הבית', yourName: 'השם שלך', householdName: 'שם משק הבית', householdPlaceholder: 'משפחת לוי',
   startNew: 'משק בית חדש', joinExisting: 'הצטרפות עם קוד', inviteCode: 'קוד הזמנה', join: 'הצטרפות', create: 'יצירת משק בית',
   joinHint: 'הקוד מופיע אצל בן או בת הזוג בהגדרות.', signOut: 'יציאה',
@@ -135,8 +135,8 @@ const he: Strings = {
   people: 'מי במשק הבית', you: 'זה אני', inviteTitle: 'הזמנת בן או בת הזוג', inviteText: 'שלחו את הקישור. הוא עובד פעם אחת ובתוקף ל־7 ימים.', makeInvite: 'יצירת קישור הזמנה', copyLink: 'העתקת הקישור', copied: 'הועתק', shareLink: 'שיתוף', orCode: 'או להקליד את הקוד:',
   budgets: 'קטגוריות ותקציבים', budget: 'תקציב חודשי', noBudget: 'בלי תקציב', newCategory: 'קטגוריה חדשה', icon: 'סמל', hide: 'הסתרה', unhide: 'להציג שוב', hidden: 'מוסתרות', preferences: 'העדפות', language: 'שפה', currency: 'מטבע', currencyHint: 'משנה רק את הסימן. הסכומים לא מומרים.',
   errOffline: 'אין חיבור לשרת. כדאי לבדוק את האינטרנט ולנסות שוב.', errConflict: 'הפריט השתנה במכשיר אחר בזמן שהיה פתוח אצלך. עכשיו מוצגת הגרסה העדכנית, ואפשר לבצע את השינוי שוב.',
-  errGeneric: 'זה לא עבד. אפשר לנסות שוב.', errLogin: 'האימייל או הסיסמה לא נכונים.', errExists: 'כבר יש חשבון עם האימייל הזה. אפשר להיכנס איתו.', errWeak: 'צריך סיסמה של 8 תווים לפחות.', errNotConfirmed: 'קודם צריך לאשר את האימייל בקישור ששלחנו.', errRate: 'יותר מדי ניסיונות. כדאי לחכות כמה דקות ולנסות שוב.', errEmailSend: 'לא הצלחנו לשלוח את אימייל האישור.', errEmailInvalid: 'כדאי לבדוק את כתובת האימייל.',
-  bad_code: 'הקוד שגוי, כבר נוצל או פג תוקף. בקשו קוד חדש.', household_not_empty: 'כבר יש לך משק בית עם נתונים, ולכן אי אפשר להצטרף לאחר.', already_in_household: 'כבר הצטרפת למשק הבית הזה.',
+  errGeneric: 'זה לא עבד. אפשר לנסות שוב.', errQuota: 'המכסה היומית החינמית נוצלה. היא מתאפסת בתוך יממה.', errLogin: 'האימייל או הסיסמה לא נכונים.', errExists: 'כבר יש חשבון עם האימייל הזה. אפשר להיכנס איתו.', errWeak: 'צריך סיסמה של 8 תווים לפחות.', errRate: 'יותר מדי ניסיונות. כדאי לחכות כמה דקות ולנסות שוב.', errEmailInvalid: 'כדאי לבדוק את כתובת האימייל.',
+  bad_code: 'הקוד שגוי, כבר נוצל או פג תוקף. בקשו קוד חדש.',
   reload: 'לנסות שוב', live: 'מסונכרן', reconnecting: 'מתחבר מחדש…',
   cat: { housing: 'דיור', bills: 'חשבונות הבית', groceries: 'סופר', eating_out: 'אוכל בחוץ', transport: 'רכב ותחבורה', health: 'בריאות', kids: 'ילדים', insurance: 'ביטוחים', communication: 'סלולר ואינטרנט', subscriptions: 'מנויים', clothing: 'ביגוד', fun: 'בילויים', travel: 'חופשות', gifts: 'מתנות ואירועים', personal: 'טיפוח', other_expense: 'אחר', salary: 'משכורת', bonus: 'בונוס', benefits: 'קצבאות', other_income: 'הכנסה אחרת' },
 }

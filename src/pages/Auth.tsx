@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { rpc, sb, toAppError } from '../api'
+import { createUserWithEmailAndPassword, sendPasswordResetEmail, signInWithEmailAndPassword } from 'firebase/auth'
+import { auth, createHousehold, joinHousehold, signOut, toAppError } from '../api'
 import { useLang } from '../store'
 import { Field, Segmented } from '../ui'
 
@@ -43,7 +44,7 @@ function useSubmit() {
 }
 
 export function AuthScreen() {
-  const { t } = useLang()
+  const { t, lang } = useLang()
   const invited = !!localStorage.getItem(INVITE)
   const [mode, setMode] = useState<'in' | 'up'>(invited ? 'up' : 'in')
   const [email, setEmail] = useState(''), [password, setPassword] = useState('')
@@ -54,21 +55,18 @@ export function AuthScreen() {
     e.preventDefault(); setNotice('')
     void submit(async () => {
       if (mode === 'in') {
-        const { error } = await sb.auth.signInWithPassword({ email, password })
-        if (error) throw error
+        await signInWithEmailAndPassword(auth, email, password)
       } else {
         if (password.length < 8) { setError(t.errWeak); return }
-        const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } })
-        if (error) throw error
-        if (!data.session) { setNotice(t.confirmSent); setMode('in') }
+        await createUserWithEmailAndPassword(auth, email, password)
       }
     })
   }
   const forgot = () => {
     if (!email) return setError(t.enterEmailFirst)
     void submit(async () => {
-      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin })
-      if (error) throw error
+      auth.languageCode = lang
+      await sendPasswordResetEmail(auth, email)
       setNotice(t.resetSent)
     })
   }
@@ -92,28 +90,7 @@ export function AuthScreen() {
   )
 }
 
-export function NewPasswordScreen({ done }: { done: () => void }) {
-  const { t } = useLang()
-  const [password, setPassword] = useState('')
-  const { error, setError, busy, submit } = useSubmit()
-  return (
-    <Welcome>
-      <form onSubmit={(e) => { e.preventDefault(); void submit(async () => {
-        if (password.length < 8) { setError(t.errWeak); return }
-        const { error } = await sb.auth.updateUser({ password })
-        if (error) throw error
-        done()
-      }) }}>
-        <h2>{t.newPassword}</h2>
-        <Field label={t.newPassword} hint={t.passwordHint}><input type="password" dir="ltr" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button className="btn" disabled={busy}>{t.savePassword}</button>
-      </form>
-    </Welcome>
-  )
-}
-
-export function SetupScreen({ done }: { done: () => void }) {
+export function SetupScreen() {
   const { t } = useLang()
   const [mode, setMode] = useState<'new' | 'join'>(localStorage.getItem(INVITE) ? 'join' : 'new')
   const [me, setMe] = useState(''), [name, setName] = useState(''), [code, setCode] = useState(localStorage.getItem(INVITE) ?? '')
@@ -121,10 +98,9 @@ export function SetupScreen({ done }: { done: () => void }) {
   return (
     <Welcome>
       <form onSubmit={(e) => { e.preventDefault(); void submit(async () => {
-        if (mode === 'new') await rpc('create_household', { p_name: name, p_display_name: me })
-        else await rpc('join_household', { p_code: code, p_display_name: me })
+        if (mode === 'new') await createHousehold(name, me)
+        else await joinHousehold(code, me)
         localStorage.removeItem(INVITE)
-        done()
       }) }}>
         <h2>{t.welcome}</h2>
         <Segmented label={t.welcome} value={mode} options={[['new', t.startNew], ['join', t.joinExisting]]} onChange={setMode} />
@@ -134,7 +110,7 @@ export function SetupScreen({ done }: { done: () => void }) {
           : <Field label={t.inviteCode} hint={t.joinHint}><input required dir="ltr" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} /></Field>}
         {error && <p className="error" role="alert">{error}</p>}
         <button className="btn" disabled={busy}>{mode === 'new' ? t.create : t.join}</button>
-        <div className="links"><button type="button" className="link" onClick={() => void sb.auth.signOut()}>{t.signOut}</button></div>
+        <div className="links"><button type="button" className="link" onClick={() => void signOut()}>{t.signOut}</button></div>
       </form>
     </Welcome>
   )

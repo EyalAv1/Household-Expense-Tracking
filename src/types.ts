@@ -9,7 +9,7 @@ export type Month = string
 type Row = { id: string; updated_at: string }
 
 export type Household = Row & { name: string; currency: string; monthly_savings_target: number }
-export type Member = { user_id: string; display_name: string; joined_at: string; updated_at: string }
+export type Member = { user_id: string; display_name: string; joined_at: string }
 export type Category = Row & {
   kind: Flow; key: string | null; name: string | null; icon: string
   monthly_budget: number | null; sort: number; archived: boolean

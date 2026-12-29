@@ -1,0 +1,185 @@
+rules_version = '2';
+
+// One household, its members, and everything they track.
+// A signed-in person can read and write only their own household.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function householdPath(h) { return /databases/$(database)/documents/households/$(h); }
+    function userPath(u) { return /databases/$(database)/documents/users/$(u); }
+    function now() { return request.time; }
+
+    function text(s, low, high) { return s is string && s.size() >= low && s.size() <= high; }
+    function money(n) { return n is number && n > 0 && n < 10000000000; }
+    function day(d) { return d is string && d.matches('20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])'); }
+
+    // Which household a person belongs to. Written once, together with the membership itself.
+    match /users/{user} {
+      allow get: if signedIn() && uid() == user;
+      allow create: if signedIn() && uid() == user
+        && request.resource.data.keys().hasOnly(['household_id'])
+        && request.resource.data.household_id is string
+        && uid() in getAfter(householdPath(request.resource.data.household_id)).data.members;
+    }
+
+    // Finds the household for an invite code. The code itself is checked against the household below.
+    match /invites/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && code.matches('[0-9A-F]{20}')
+        && request.resource.data.keys().hasOnly(['household_id'])
+        && uid() in get(householdPath(request.resource.data.household_id)).data.members
+        && getAfter(householdPath(request.resource.data.household_id)).data.invite.code == code;
+      allow delete: if signedIn() && uid() in getAfter(householdPath(resource.data.household_id)).data.members;
+    }
+
+    match /households/{h} {
+      function valid(d) {
+        return d.keys().hasOnly(['name', 'currency', 'monthly_savings_target', 'members', 'invite', 'updated_at'])
+          && text(d.name, 1, 60)
+          && d.currency in ['ILS', 'USD', 'EUR', 'GBP']
+          && d.monthly_savings_target is number && d.monthly_savings_target >= 0 && d.monthly_savings_target < 10000000000
+          && d.updated_at == now();
+      }
+      function validMe(d) {
+        let me = d.members[uid()];
+        return me.keys().hasOnly(['display_name', 'joined_at', 'code']) && text(me.display_name, 1, 40);
+      }
+      function invite() { return resource.data.invite; }
+      function changedMembers() { return request.resource.data.members.diff(resource.data.members); }
+
+      // A member changes settings, their own name, or the invite. Nobody can be added or removed this way.
+      function memberEdit() {
+        let old = resource.data;
+        let d = request.resource.data;
+        return uid() in old.members
+          && changedMembers().affectedKeys().hasOnly([uid()])
+          && uid() in d.members
+          && validMe(d)
+          && d.members[uid()].joined_at == old.members[uid()].joined_at
+          && (d.invite == old.invite || d.invite == null
+            || (d.invite.keys().hasOnly(['code', 'created_at']) && d.invite.code.matches('[0-9A-F]{20}') && d.invite.created_at == now()));
+      }
+
+      // Someone with a fresh invite code adds only themselves, which uses the code up.
+      function joining() {
+        let d = request.resource.data;
+        return !(uid() in resource.data.members)
+          && invite() != null
+          && invite().created_at + duration.value(7, 'd') > now()
+          && d.members[uid()].code == invite().code
+          && d.invite == null
+          && d.diff(resource.data).affectedKeys().hasOnly(['members', 'invite', 'updated_at'])
+          && changedMembers().affectedKeys().hasOnly([uid()])
+          && validMe(d)
+          && d.members[uid()].joined_at == now()
+          && getAfter(userPath(uid())).data.household_id == h;
+      }
+
+      allow get: if signedIn() && uid() in resource.data.members;
+      allow create: if signedIn()
+        && valid(request.resource.data)
+        && request.resource.data.members.keys().hasOnly([uid()])
+        && validMe(request.resource.data)
+        && request.resource.data.members[uid()].joined_at == now()
+        && request.resource.data.invite == null
+        && getAfter(userPath(uid())).data.household_id == h;
+      allow update: if signedIn() && valid(request.resource.data) && (memberEdit() || joining());
+
+      // The household's records -------------------------------------------------
+
+      function household() { return getAfter(householdPath(h)).data; }
+      function member() { return signedIn() && uid() in get(householdPath(h)).data.members; }
+      function memberAfter() { return signedIn() && uid() in household().members; }
+      function person(p) { return p == null || p in household().members; }
+      function flow(k) { return k in ['income', 'expense']; }
+      function method(m) {
+        return m in ['credit_card', 'debit_card', 'bank_transfer', 'direct_debit', 'cash', 'app', 'check', 'other'];
+      }
+      // An income can't use an expense category, or the other way round.
+      function category(id, kind) {
+        return getAfter(/databases/$(database)/documents/households/$(h)/categories/$(id)).data.kind == kind;
+      }
+      function stamped(d) { return d.updated_at == now(); }
+      function kept(field) { return request.resource.data[field] == resource.data[field]; }
+
+      match /categories/{id} {
+        function valid(d) {
+          return d.keys().hasOnly(['kind', 'key', 'name', 'icon', 'monthly_budget', 'sort', 'archived', 'updated_at'])
+            && flow(d.kind)
+            && (d.name == null ? text(d.key, 1, 40) : text(d.name, 1, 40))
+            && text(d.icon, 1, 16)
+            && (d.monthly_budget == null || money(d.monthly_budget))
+            && d.sort is int && d.archived is bool && stamped(d);
+        }
+        allow read: if member();
+        allow create: if memberAfter() && valid(request.resource.data);
+        allow update: if member() && valid(request.resource.data) && kept('kind') && kept('key');
+      }
+
+      match /recurring/{id} {
+        function valid(d) {
+          return d.keys().hasOnly(['kind', 'name', 'amount', 'category_id', 'paid_by', 'method', 'start_date', 'every_months', 'occurrences', 'posted', 'active', 'updated_at'])
+            && flow(d.kind) && text(d.name, 1, 80) && money(d.amount)
+            && category(d.category_id, d.kind) && person(d.paid_by) && method(d.method)
+            && day(d.start_date)
+            && d.every_months is int && d.every_months >= 1 && d.every_months <= 12
+            && (d.occurrences == null || (d.occurrences is int && d.occurrences >= 1 && d.occurrences <= 600))
+            && d.posted is int && (d.occurrences == null || d.posted <= d.occurrences)
+            && d.active is bool && stamped(d);
+        }
+        allow read: if member();
+        allow create: if member() && valid(request.resource.data) && request.resource.data.posted == 0;
+        // The counter only goes up, so a payment can't be recorded twice.
+        allow update: if member() && valid(request.resource.data)
+          && kept('start_date') && kept('every_months') && request.resource.data.posted >= resource.data.posted;
+      }
+
+      match /transactions/{id} {
+        function valid(d) {
+          return d.keys().hasOnly(['kind', 'amount', 'category_id', 'date', 'note', 'paid_by', 'method', 'planned', 'recurring_id', 'created_at', 'updated_at'])
+            && flow(d.kind) && money(d.amount) && category(d.category_id, d.kind)
+            && day(d.date) && text(d.note, 0, 200) && person(d.paid_by) && method(d.method)
+            && d.planned is bool && stamped(d);
+        }
+        // A phone with a wrong clock can't record recurring payments that are still far ahead.
+        function due(d) {
+          let latest = now() + duration.value(1, 'd');
+          return int(d.date.replace('-', '')) <= latest.year() * 10000 + latest.month() * 100 + latest.day();
+        }
+        allow read: if member();
+        allow create: if member() && valid(request.resource.data) && request.resource.data.created_at == now()
+          && (request.resource.data.recurring_id == null
+            || (due(request.resource.data) && id.matches(request.resource.data.recurring_id + '_[0-9]+')
+              && int(id.split('_')[1]) < getAfter(/databases/$(database)/documents/households/$(h)/recurring/$(request.resource.data.recurring_id)).data.posted));
+        allow update: if member() && valid(request.resource.data) && kept('created_at') && kept('recurring_id');
+        allow delete: if member();
+      }
+
+      match /goals/{id} {
+        function valid(d) {
+          return d.keys().hasOnly(['name', 'icon', 'target', 'target_date', 'created_at', 'updated_at'])
+            && text(d.name, 1, 60) && text(d.icon, 1, 16) && money(d.target)
+            && (d.target_date == null || day(d.target_date)) && stamped(d);
+        }
+        allow read: if member();
+        allow create: if member() && valid(request.resource.data) && request.resource.data.created_at == now();
+        allow update: if member() && valid(request.resource.data) && kept('created_at');
+        allow delete: if member();
+      }
+
+      match /goal_entries/{id} {
+        function valid(d) {
+          return d.keys().hasOnly(['goal_id', 'amount', 'date', 'created_by', 'updated_at'])
+            && d.amount is number && d.amount != 0 && d.amount > -10000000000 && d.amount < 10000000000
+            && day(d.date) && person(d.created_by) && stamped(d)
+            && existsAfter(/databases/$(database)/documents/households/$(h)/goals/$(d.goal_id));
+        }
+        allow read: if member();
+        allow create: if member() && valid(request.resource.data) && request.resource.data.created_by == uid();
+        allow update: if member() && valid(request.resource.data) && kept('goal_id') && kept('created_by');
+        allow delete: if member();
+      }
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { insert, renameMe, rpc, sb, update } from '../api'
+import { createInvite, insert, renameMe, signOut, update } from '../api'
 import type { Lang } from '../i18n'
 import { useApp, useLang } from '../store'
 import type { Category, Flow } from '../types'
@@ -18,7 +18,7 @@ export function Settings() {
       <section>
         <h2>{t.plan}</h2>
         <Field label={t.savingsTarget} hint={t.savingsTargetHint}>
-          <AmountInput key={h.updated_at} value={h.monthly_savings_target || null} save={(n) => save(() => update('households', h, { monthly_savings_target: n ?? 0 }))} />
+          <AmountInput key={h.updated_at} value={h.monthly_savings_target || null} save={(n) => save(() => update(h.id, 'households', h, { monthly_savings_target: n ?? 0 }))} />
         </Field>
       </section>
       <section>
@@ -36,13 +36,13 @@ export function Settings() {
         <h2>{t.preferences}</h2>
         <div className="field"><span>{t.language}</span><Segmented<Lang> label={t.language} value={lang} options={[['he', 'עברית'], ['en', 'English']]} onChange={setLang} /></div>
         <Field label={t.currency} hint={t.currencyHint}>
-          <select value={h.currency} onChange={(e) => void save(() => update('households', h, { currency: e.target.value }))}>
+          <select value={h.currency} onChange={(e) => void save(() => update(h.id, 'households', h, { currency: e.target.value }))}>
             <option value="ILS">₪ ILS</option><option value="USD">$ USD</option><option value="EUR">€ EUR</option><option value="GBP">£ GBP</option>
           </select>
         </Field>
-        <Field label={t.householdName}><TextInput key={h.name} value={h.name} max={60} save={(name) => save(() => update('households', h, { name }))} /></Field>
-        <Field label={t.yourName}><TextInput key={me.display_name} value={me.display_name} max={40} save={(name) => save(() => renameMe(me, name))} /></Field>
-        <button className="btn quiet" onClick={() => void sb.auth.signOut({ scope: 'local' })}>{t.signOut}</button>
+        <Field label={t.householdName}><TextInput key={h.name} value={h.name} max={60} save={(name) => save(() => update(h.id, 'households', h, { name }))} /></Field>
+        <Field label={t.yourName}><TextInput key={me.display_name} value={me.display_name} max={40} save={(name) => save(() => renameMe(h.id, me, name))} /></Field>
+        <button className="btn quiet" onClick={() => void signOut()}>{t.signOut}</button>
       </section>
     </section>
   )
@@ -65,13 +65,13 @@ function TextInput({ value, save, max }: { value: string; save: (s: string) => v
 }
 
 function Invite() {
-  const { t, act } = useApp()
+  const { data, t, act } = useApp()
   const [code, setCode] = useState(''), [copied, setCopied] = useState(false), [error, setError] = useState<string | null>(null)
   const link = `${location.origin}/#join=${code}`
   if (!code) return (
     <div className="invite">
       <h3>{t.inviteTitle}</h3>
-      <button className="btn" onClick={async () => setError(await act(async () => setCode(await rpc<string>('create_invite'))))}>{t.makeInvite}</button>
+      <button className="btn" onClick={async () => setError(await act(async () => setCode(await createInvite(data.household.id))))}>{t.makeInvite}</button>
       {error && <p className="error" role="alert">{error}</p>}
     </div>
   )
@@ -96,13 +96,13 @@ function CategoryList({ kind, save }: { kind: Flow; save: (c: () => Promise<unkn
   const add = (e: FormEvent) => {
     e.preventDefault()
     if (!name.trim()) return
-    void save(() => insert('categories', { kind, name: name.trim(), icon: icon.trim() || '🏷️' })).then(() => setName(''))
+    void save(() => insert(data.household.id, 'categories', { kind, name: name.trim(), icon: icon.trim() || '🏷️' })).then(() => setName(''))
   }
   const row = (c: Category) => (
     <li key={c.id}>
       <span className="cat-name"><i aria-hidden="true">{c.icon}</i>{catName(c)}</span>
-      {kind === 'expense' && !c.archived && <AmountInput key={c.updated_at} label={`${t.budget}: ${catName(c)}`} placeholder={t.noBudget} value={c.monthly_budget} save={(n) => void save(() => update('categories', c, { monthly_budget: n }))} />}
-      <button className="link" aria-label={`${c.archived ? t.unhide : t.hide}: ${catName(c)}`} onClick={() => void save(() => update('categories', c, { archived: !c.archived }))}>{c.archived ? t.unhide : t.hide}</button>
+      {kind === 'expense' && !c.archived && <AmountInput key={c.updated_at} label={`${t.budget}: ${catName(c)}`} placeholder={t.noBudget} value={c.monthly_budget} save={(n) => void save(() => update(data.household.id, 'categories', c, { monthly_budget: n }))} />}
+      <button className="link" aria-label={`${c.archived ? t.unhide : t.hide}: ${catName(c)}`} onClick={() => void save(() => update(data.household.id, 'categories', c, { archived: !c.archived }))}>{c.archived ? t.unhide : t.hide}</button>
     </li>
   )
   const hidden = all.filter((c) => c.archived)

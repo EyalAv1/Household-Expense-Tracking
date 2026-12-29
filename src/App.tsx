@@ -1,10 +1,10 @@
-import type { Session } from '@supabase/supabase-js'
+import { onAuthStateChanged, type User } from 'firebase/auth'
 import { useEffect, useState } from 'react'
-import { sb } from './api'
+import { auth } from './api'
 import { monthOf } from './calc'
 import { EntryDialog, type EntryDraft } from './EntryDialog'
 import { Ahead } from './pages/Ahead'
-import { AuthScreen, NewPasswordScreen, rememberInvite, SetupScreen } from './pages/Auth'
+import { AuthScreen, rememberInvite, SetupScreen } from './pages/Auth'
 import { Goals } from './pages/Goals'
 import { History } from './pages/History'
 import { Overview } from './pages/Overview'
@@ -14,29 +14,20 @@ import { AppProvider, useApp, useHousehold, useLang } from './store'
 rememberInvite()
 
 export function App() {
-  const [session, setSession] = useState<Session | null | undefined>(undefined)
-  const [recovering, setRecovering] = useState(false)
-  useEffect(() => {
-    const { data } = sb.auth.onAuthStateChange((event, s) => {
-      setSession(s)
-      if (event === 'PASSWORD_RECOVERY') setRecovering(true)
-    })
-    return () => data.subscription.unsubscribe()
-  }, [])
+  const [user, setUser] = useState<User | null | undefined>(undefined)
+  useEffect(() => onAuthStateChanged(auth, setUser), [])
   const { t } = useLang()
-  if (session === undefined) return <p className="center" role="status">{t.loading}</p>
-  if (!session) return <AuthScreen />
-  if (recovering) return <NewPasswordScreen done={() => setRecovering(false)} />
-  return <Household key={session.user.id} userId={session.user.id} />
+  if (user === undefined) return <p className="center" role="status">{t.loading}</p>
+  if (!user) return <AuthScreen />
+  return <Household key={user.uid} userId={user.uid} />
 }
 
 function Household({ userId }: { userId: string }) {
   const { t } = useLang()
-  const [version, setVersion] = useState(0)
   const state = useHousehold(userId)
   if (state.status === 'loading') return <p className="center" role="status">{t.loading}</p>
   if (state.status === 'error') return <div className="center"><p role="alert">{state.message}</p><button className="btn" onClick={state.retry}>{t.reload}</button></div>
-  if (state.status === 'none') return <SetupScreen key={version} done={() => { setVersion(version + 1); location.reload() }} />
+  if (state.status === 'none') return <SetupScreen />
   return <AppProvider app={state.app}><Main /></AppProvider>
 }
 

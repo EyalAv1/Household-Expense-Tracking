@@ -30,7 +30,7 @@ export function Ahead({ openEntry }: Nav) {
 
   const confirm = async (u: Upcoming) => {
     setBusy(true)
-    setError(await act(() => update('transactions', u.planned!, { planned: false })))
+    setError(await act(() => update(data.household.id, 'transactions', u.planned!, { planned: false })))
     setBusy(false)
   }
   return (
