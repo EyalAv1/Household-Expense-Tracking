@@ -18,21 +18,27 @@ A shared household budget for two people, in Hebrew and English. Both partners s
 
 ## Run it locally
 
-You need Node 22 and Docker.
+You need Node 22 and Java 25 (the Firebase emulators run on it).
 
 ```sh
 npm install
-npx supabase start          # prints the URL and the publishable key
-cp .env.example .env.local  # paste them here
-npm run dev
+cp .env.example .env.local  # points the app at the emulators
+npm run emulators           # leave this running
+npm run dev                 # in a second terminal
 ```
 
-`npm test` checks the calculations. `npm run test:db` checks sign-up, sharing, live updates and access rules against the local database.
+`npm test` checks the calculations. `npm run test:db` starts its own emulators, so stop yours first. It checks joining, live updates, conflicting edits, recurring items and the access rules.
 
 ## How it is built
 
-A React app (Vite) that talks directly to Supabase. There is no server of its own. Row-level security in `supabase/migrations` limits each person to their own household, so the publishable key can safely ship in the page. Every change sends the changed table's name on the household's private channel, and the other device reloads that table.
+A React app (Vite) that talks directly to Firebase: Authentication for the accounts and Firestore for the data. There is no server of its own. `firestore.rules` limits each person to their own household, so the web API key can safely ship in the page. Each household is one document with its records in collections under it, and both devices listen to them live.
+
+- Every change runs as a Firestore transaction. It either reaches the server or shows an error, and an edit to an outdated version is refused.
+- Recurring items get fixed ids and a counter, so two devices can't record the same payment twice.
+- An invite code works once, within 7 days.
 
 ## Hosting
 
-Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_KEY` in the host's build settings. In Supabase, under Authentication, set the site URL to the app's address. Supabase's built-in email only reaches members of the Supabase organization, so either turn off "Confirm email" or connect an email provider. Password reset emails have the same limit.
+1. Create a Firebase project with Email/Password sign-in and a Firestore database (Standard edition, production mode).
+2. Paste `firestore.rules` into Firestore Database > Rules and publish it. Repeat this whenever the file changes.
+3. Set `VITE_FIREBASE_API_KEY` and `VITE_FIREBASE_PROJECT_ID` in the host's build settings. Leave `VITE_FIREBASE_EMULATOR` out.

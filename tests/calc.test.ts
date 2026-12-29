@@ -12,7 +12,7 @@ const entry = (amount: number, date: string): GoalEntry => ({ id: `e${n++}`, upd
 const cat = (id: string, x = {}) => ({ id, updated_at: '', kind: 'expense' as const, key: id, name: null, icon: '', monthly_budget: null, sort: 1, archived: false, ...x })
 const data = (x: Partial<Data> = {}): Data => ({
   household: { id: 'h', updated_at: '', name: 'H', currency: 'ILS', monthly_savings_target: 0 },
-  members: [{ user_id: 'dana', display_name: 'Dana', joined_at: '', updated_at: '' }],
+  members: [{ user_id: 'dana', display_name: 'Dana', joined_at: ''}],
   categories: [cat('food'), cat('home'), cat('subscriptions'), cat('eating_out')],
   transactions: [], recurring: [], goals: [], goal_entries: [], ...x,
 })

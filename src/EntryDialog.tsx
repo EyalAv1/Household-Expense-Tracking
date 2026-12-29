@@ -49,11 +49,11 @@ export function EntryDialog({ draft, close }: { draft: EntryDraft; close: () => 
     if (repeat === 'installments' && !countOk) return setError(t.needPayments)
     const common = { kind, category_id: category, paid_by: paidBy || null, method }
     if (!old) localStorage.setItem(`method:${kind}`, method)
-    if (rec) return run(() => update('recurring', rec, { ...common, amount: value, name: note.trim() }))
-    if (tx) return run(() => update('transactions', tx, { ...common, amount: value, note: note.trim(), date, planned: future }))
-    if (repeat === 'once') return run(() => insert('transactions', { ...common, amount: value, note: note.trim(), date, planned: future }))
+    if (rec) return run(() => update(data.household.id, 'recurring', rec, { ...common, amount: value, name: note.trim() }))
+    if (tx) return run(() => update(data.household.id, 'transactions', tx, { ...common, amount: value, note: note.trim(), date, planned: future }))
+    if (repeat === 'once') return run(() => insert(data.household.id, 'transactions', { ...common, amount: value, note: note.trim(), date, planned: future }))
     const each = repeat === 'installments' ? Math.max(0.01, Math.round((value / n) * 100) / 100) : value
-    return run(() => insert('recurring', {
+    return run(() => insert(data.household.id, 'recurring', {
       ...common, amount: each, name: note.trim(), start_date: date,
       every_months: repeat === 'installments' ? 1 : REPEATS[repeat], occurrences: repeat === 'installments' ? n : null,
     }))
@@ -110,8 +110,8 @@ export function EntryDialog({ draft, close }: { draft: EntryDraft; close: () => 
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions">
           <button className="btn" disabled={busy}>{t.save}</button>
-          {tx && <SureButton label={t.remove} sure={t.removeSure} disabled={busy} onSure={() => run(() => remove('transactions', tx.id))} />}
-          {rec && <SureButton label={t.stop} sure={t.stopSure} disabled={busy} onSure={() => run(() => update('recurring', rec, { active: false }))} />}
+          {tx && <SureButton label={t.remove} sure={t.removeSure} disabled={busy} onSure={() => run(() => remove(data.household.id, 'transactions', tx.id))} />}
+          {rec && <SureButton label={t.stop} sure={t.stopSure} disabled={busy} onSure={() => run(() => update(data.household.id, 'recurring', rec, { active: false }))} />}
         </div>
       </form>
     </Dialog>

@@ -64,7 +64,7 @@ function useSave(close: () => void) {
 }
 
 function GoalDialog({ goal, close }: { goal: Goal | null; close: () => void }) {
-  const { t, today } = useApp()
+  const { data, t, today } = useApp()
   const [name, setName] = useState(goal?.name ?? ''), [icon, setIcon] = useState(goal?.icon ?? '🎯')
   const [target, setTarget] = useState(goal ? String(goal.target) : ''), [by, setBy] = useState(goal?.target_date ?? '')
   const { error, setError, busy, run } = useSave(close)
@@ -74,7 +74,7 @@ function GoalDialog({ goal, close }: { goal: Goal | null; close: () => void }) {
     if (!name.trim()) return setError(t.needName)
     if (n === null) return setError(t.needAmount)
     const row = { name: name.trim(), icon, target: n, target_date: by || null }
-    void run(() => (goal ? update('goals', goal, row) : insert('goals', row)))
+    void run(() => (goal ? update(data.household.id, 'goals', goal, row) : insert(data.household.id, 'goals', row)))
   }
   return (
     <Dialog title={goal ? t.editGoal : t.newGoal} close={close}>
@@ -88,7 +88,7 @@ function GoalDialog({ goal, close }: { goal: Goal | null; close: () => void }) {
         {goal && <p className="hint">{t.goalRemoveHint}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions"><button className="btn" disabled={busy}>{t.save}</button>
-          {goal && <SureButton label={t.remove} sure={t.removeSure} disabled={busy} onSure={() => void run(() => remove('goals', goal.id))} />}</div>
+          {goal && <SureButton label={t.remove} sure={t.removeSure} disabled={busy} onSure={() => void run(() => remove(data.household.id, 'goals', goal.id))} />}</div>
       </form>
     </Dialog>
   )
@@ -96,7 +96,7 @@ function GoalDialog({ goal, close }: { goal: Goal | null; close: () => void }) {
 
 /** Adds a deposit or withdrawal, or corrects an earlier one when `entry` is given. */
 export function MoneyDialog({ view: v, sign, entry, close }: { view: GoalView; sign: 1 | -1; entry?: GoalEntry; close: () => void }) {
-  const { t, f, today } = useApp()
+  const { data, t, f, today } = useApp()
   const [amount, setAmount] = useState(entry ? String(Math.abs(entry.amount)) : ''), [date, setDate] = useState(entry?.date ?? today)
   const { error, setError, busy, run } = useSave(close)
   const submit = (e: FormEvent) => {
@@ -107,7 +107,7 @@ export function MoneyDialog({ view: v, sign, entry, close }: { view: GoalView; s
     const available = v.saved - (entry?.amount ?? 0)
     if (available + n * sign < 0) return setError(t.notEnoughInGoal(f.exact(available)))
     const row = { amount: n * sign, date }
-    void run(() => (entry ? update('goal_entries', entry, row) : insert('goal_entries', { goal_id: v.goal.id, ...row })))
+    void run(() => (entry ? update(data.household.id, 'goal_entries', entry, row) : insert(data.household.id, 'goal_entries', { goal_id: v.goal.id, ...row })))
   }
   return (
     <Dialog title={`${sign > 0 ? t.putIn : t.takeOut}: ${v.goal.name}`} close={close}>
@@ -116,7 +116,7 @@ export function MoneyDialog({ view: v, sign, entry, close }: { view: GoalView; s
         <Field label={t.date}><input type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions"><button className="btn" disabled={busy}>{t.save}</button>
-          {entry && <SureButton label={t.remove} sure={t.removeSure} disabled={busy} onSure={() => void run(() => remove('goal_entries', entry.id))} />}</div>
+          {entry && <SureButton label={t.remove} sure={t.removeSure} disabled={busy} onSure={() => void run(() => remove(data.household.id, 'goal_entries', entry.id))} />}</div>
       </form>
     </Dialog>
   )

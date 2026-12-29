@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { loadAll, loadHousehold, loadList, rpc, sb, toAppError, type ListName } from './api'
+import { postDueRecurring, toAppError, watchHousehold } from './api'
 import { localToday } from './calc'
 import { formatters, strings, type Fmt, type Lang, type Strings } from './i18n'
 import type { Category, Data, Member } from './types'
@@ -30,9 +30,8 @@ type App = {
   data: Data; me: Member; today: string; t: Strings; f: Fmt; live: boolean
   catName: (c: Category | undefined) => string
   personName: (id: string | null) => string
-  /** Runs a change, then reloads what it touched. Returns an error message, or null when it worked. */
+  /** Runs a change; the live connection then brings it in. Returns an error message, or null when it worked. */
   act: (change: () => Promise<unknown>) => Promise<string | null>
-  reload: () => Promise<void>
 }
 const AppContext = createContext<App>(null!)
 export const useApp = () => useContext(AppContext)
@@ -45,72 +44,49 @@ export function useHousehold(userId: string): LoadState {
   const [error, setError] = useState<unknown>(null)
   const [today, setToday] = useState(localToday)
   const [live, setLive] = useState(false)
-  // Only the newest load of each table may write, so a slow old response can't undo a newer one.
-  const versions = useRef<Record<string, number>>({})
+  const [attempt, setAttempt] = useState(0)
+  const broken = useRef(false)
+  const retry = useCallback(() => { setError(null); setAttempt((n) => n + 1) }, [])
 
-  const reload = useCallback(async () => {
-    const v = (versions.current.all = (versions.current.all ?? 0) + 1)
-    try {
-      const day = localToday()
-      setToday(day)
-      await rpc('post_due_recurring', { p_today: day })
-      const next = await loadAll()
-      if (versions.current.all === v) { setData(next); setError(null) }
-    } catch (e) {
-      if (versions.current.all === v) setError(e)
-    }
-  }, [])
-
-  const reloadTable = useCallback(async (table: ListName | 'households') => {
-    const v = (versions.current[table] = (versions.current[table] ?? 0) + 1)
-    const all = versions.current.all
-    try {
-      const value = table === 'households' ? await loadHousehold() : await loadList(table)
-      if (versions.current[table] !== v) return
-      if (versions.current.all !== all) return void reload()
-      if (value) setData((d) => d && { ...d, [table === 'households' ? 'household' : table]: value })
-    } catch { /* the next event or reconnect reloads it */ }
-  }, [reload])
-
-  useEffect(() => { setData(undefined); void reload() }, [userId, reload])
-
-  // Live updates from the other person's device.
-  const householdId = data?.household.id
   useEffect(() => {
-    if (!householdId) return
-    const timers: Record<string, ReturnType<typeof setTimeout>> = {}
-    const channel = sb.channel(`household:${householdId}`, { config: { private: true } })
-      .on('broadcast', { event: 'changed' }, ({ payload }) => {
-        clearTimeout(timers[payload.table])
-        timers[payload.table] = setTimeout(() => void reloadTable(payload.table), 120)
-      })
-    let dead = false, joined = false
-    void sb.realtime.setAuth().then(() => {
-      if (dead) return
-      channel.subscribe((status) => {
-        if (dead) return
-        setLive(status === 'SUBSCRIBED')
-        // After a dropped connection, fetch whatever was missed.
-        if (status === 'SUBSCRIBED') { if (joined) void reload(); joined = true }
-      })
+    let dead = false
+    broken.current = false
+    const stop = watchHousehold(userId, {
+      data: (d) => { if (!dead) { setData(d); setError(null) } },
+      live: (on) => { if (!dead) setLive(on) },
+      error: (e) => { if (!dead) { broken.current = true; setLive(false); setError(e) } },
     })
-    return () => { dead = true; Object.values(timers).forEach(clearTimeout); void sb.removeChannel(channel) }
-  }, [householdId, reload, reloadTable])
+    return () => { dead = true; stop() }
+  }, [userId, attempt])
 
-  // Coming back to the app: catch up, and roll over to the new day if needed.
+  // Record recurring items whose day has come, once the data is confirmed by the server.
+  // One round at a time, so this phone never competes with itself.
+  const latest = useRef(data)
+  latest.current = data
+  const posting = useRef(Promise.resolve())
+  const recurring = data?.recurring
   useEffect(() => {
-    const onShow = () => { if (document.visibilityState === 'visible') void reload() }
+    if (!live || !recurring) return
+    posting.current = posting.current
+      .then(() => latest.current ? postDueRecurring(latest.current.household.id, latest.current.recurring, today) : undefined)
+      .catch((e) => console.warn('Recurring items were not recorded', e))
+  }, [live, recurring, today])
+
+  // Coming back to the app: roll over to the new day, and start again if the live connection was refused.
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState !== 'visible') return
+      setToday(localToday())
+      if (broken.current) retry()
+    }
     document.addEventListener('visibilitychange', onShow)
     window.addEventListener('online', onShow)
     return () => { document.removeEventListener('visibilitychange', onShow); window.removeEventListener('online', onShow) }
-  }, [reload])
+  }, [retry])
 
   const act = useCallback(async (change: () => Promise<unknown>) => {
-    let failure: string | null = null
-    try { await change() } catch (e) { failure = strings[lang][toAppError(e).code] as string }
-    await reload()
-    return failure
-  }, [reload, lang])
+    try { await change(); return null } catch (e) { return strings[lang][toAppError(e).code] as string }
+  }, [lang])
 
   return useMemo<LoadState>(() => {
     if (data) {
@@ -120,16 +96,16 @@ export function useHousehold(userId: string): LoadState {
       return {
         status: 'ready',
         app: {
-          data, me, today, t, live, act, reload,
+          data, me, today, t, live, act,
           f: formatters(lang, data.household.currency),
           catName: (c) => (c ? (c.name ?? t.cat[c.key ?? ''] ?? c.key ?? '') : ''),
           personName: (id) => (id ? (names.get(id) ?? '') : t.joint),
         },
       }
     }
-    if (error) return { status: 'error', message: t[toAppError(error).code] as string, retry: () => { setError(null); void reload() } }
+    if (error) return { status: 'error', message: t[toAppError(error).code] as string, retry }
     return data === null ? { status: 'none' } : { status: 'loading' }
-  }, [data, error, today, t, lang, live, act, reload, userId])
+  }, [data, error, today, t, lang, live, act, userId])
 }
 
 export function AppProvider({ app, children }: { app: App; children: ReactNode }) {
